@@ -16,13 +16,9 @@ jobs:
       ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v4
-    - name: Set up python
-      uses: actions/setup-python@v5
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: ${{ matrix.pyver }}
-    - name: Install
-      run: |
-        pip install -U pip wheel flit
-        flit install
     - name: Run tests
-      run: python -m unittest test.test_emulator
+      run: uv run --no-project --with . python -m unittest test.test_emulator

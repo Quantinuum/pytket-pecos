@@ -18,21 +18,6 @@ def is_reglike(units):
     return all(indices == set(range(len(indices))) for indices in regmap.values())
 
 
-def sanitize(results):
-    # Convert negative binary representations to positive.
-    return {
-        c_reg: [
-            (
-                f"{int(bitstring, 2) + (1 << 64):b}"
-                if bitstring.startswith("-")
-                else bitstring
-            )
-            for bitstring in bitstrings
-        ]
-        for c_reg, bitstrings in results.items()
-    }
-
-
 class Emulator:
     def __init__(
         self,
@@ -45,6 +30,9 @@ class Emulator:
         if (not is_reglike(circuit.qubits)) or (not is_reglike(circuit.bits)):
             raise ValueError("Circuit contains units that do not belong to a register.")
 
+        self._register_widths: dict[str, int] = defaultdict(int)
+        for bit in circuit.bits:
+            self._register_widths[bit.reg_name] += 1
         self.phir = pytket_to_phir(circuit)
         self.foreign_object = (
             None
@@ -58,14 +46,16 @@ class Emulator:
 
     def run(self, n_shots, multithreading=False) -> OutcomeArray:
         runner = self.engine.run_multisim if multithreading else self.engine.run
-        results = sanitize(
-            runner(self.phir, foreign_object=self.foreign_object, shots=n_shots)
-        )
+        results = runner(self.phir, foreign_object=self.foreign_object, shots=n_shots)
         c_regs = sorted(results.keys())
         readouts = []
         for i in range(n_shots):
             readout = []
             for c_reg in c_regs:
-                readout.extend(reversed(list(map(int, results[c_reg][i]))))
+                value = int(results[c_reg][i], 2)
+                # PECOS may include a sign bit beyond the circuit's declared bits.
+                readout.extend(
+                    (value >> bit) & 1 for bit in range(self._register_widths[c_reg])
+                )
             readouts.append(readout)
         return OutcomeArray.from_readouts(readouts)

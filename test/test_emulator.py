@@ -1,7 +1,6 @@
 import unittest
 from pathlib import Path
 
-from pecos.error_models.generic_error_model import GenericErrorModel  # type: ignore
 from pytket.circuit import Circuit, Qubit
 from pytket.wasm import WasmFileHandler
 
@@ -18,6 +17,11 @@ class TestEmulator(unittest.TestCase):
         self.assertTrue(all(n in [0, 3] for n in results.to_intlist()))
 
     def test_bell_with_noise(self):
+        # Keep the readout tests runnable on PECOS versions that moved this API.
+        from pecos.error_models.generic_error_model import (  # noqa: PLC0415
+            GenericErrorModel,  # type: ignore
+        )
+
         c = Circuit(2).H(0).CX(0, 1).measure_all()
         error_model = GenericErrorModel(
             error_params={
@@ -65,6 +69,11 @@ class TestEmulator(unittest.TestCase):
         n_shots = 10
         results = emu.run(n_shots=n_shots)
         self.assertTrue(results.to_intlist() == [2] * n_shots)
+
+    def test_readout_width(self):
+        circuit = Circuit(1, 1).X(0).Measure(0, 0)
+        results = Emulator(circuit).run(n_shots=2)
+        self.assertEqual(results.to_readouts().tolist(), [[1], [1]])
 
     def test_conditional(self):
         c = Circuit(2, 2).H(0).Measure(0, 0)
